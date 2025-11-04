@@ -12,33 +12,33 @@ locals {
 
   variable_sub = "${var.github_oidc_issuer}:sub"
 
-  default_allow_main = contains(var.default_conditions, "allow_main") ? [{
+  default_allow_main = contains(var.default_sub_conditions, "allow_main") ? [{
     test     = "StringLike"
     variable = local.variable_sub
     values   = ["repo:${var.repo}:ref:refs/heads/main"]
   }] : []
 
-  default_allow_environment = contains(var.default_conditions, "allow_environment") ? [{
+  default_allow_environment = contains(var.default_sub_conditions, "allow_environment") ? [{
     test     = "StringLike"
     variable = local.variable_sub
     values   = local.github_environments
   }] : []
 
-  default_allow_all = contains(var.default_conditions, "allow_all") ? [{
+  default_allow_all = contains(var.default_sub_conditions, "allow_all") ? [{
     test     = "StringLike"
     variable = local.variable_sub
     values   = ["repo:${var.repo}:*"]
   }] : []
 
-  default_deny_pull_request = contains(var.default_conditions, "deny_pull_request") ? [{
+  default_deny_pull_request = contains(var.default_sub_conditions, "deny_pull_request") ? [{
     test     = "StringNotLike"
     variable = local.variable_sub
     values   = ["repo:${var.repo}:pull_request"]
   }] : []
 
-  conditions = setunion(local.default_allow_main, local.default_allow_environment, local.default_allow_all, local.default_deny_pull_request, var.conditions)
-  merge_conditions = [
-    for k, v in { for c in local.conditions : "${c.test}|${c.variable}" => c... } : # group by test & variable
+  sub_conditions = setunion(local.default_allow_main, local.default_allow_environment, local.default_allow_all, local.default_deny_pull_request, var.sub_conditions)
+  merge_sub_conditions = [
+    for k, v in { for c in local.sub_conditions : "${c.test}|${c.variable}" => c... } : # group by test & variable
     {
       "test" : k,
       "values" : flatten([for index, sp in v[*].values : v[index].values if v[index].variable == v[0].variable]) # loop again to build the values inner map
@@ -78,13 +78,34 @@ data "aws_iam_policy_document" "github_actions_assume_role_policy" {
     }
 
     dynamic "condition" {
-      for_each = local.merge_conditions
+      for_each = local.merge_sub_conditions
 
       content {
         test     = split("|", condition.value.test)[0]
         variable = split("|", condition.value.test)[1]
         values   = condition.value.values
       }
+    }
+  }
+
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [var.openid_connect_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${var.github_oidc_issuer}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:actor_id"
+      values   = var.actor_ids
     }
   }
 }

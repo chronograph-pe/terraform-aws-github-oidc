@@ -1,5 +1,5 @@
-variable "conditions" {
-  description = "(Optional) Additonal conditions for checking the OIDC claim."
+variable "sub_conditions" {
+  description = "(Optional) Additonal conditions for checking the OIDC subject claim."
   type = list(object({
     test     = string
     variable = string
@@ -8,8 +8,8 @@ variable "conditions" {
   default = []
 }
 
-variable "default_conditions" {
-  description = "(Optional) Default condtions to apply, at least one of the following is madatory: 'allow_main', 'allow_environment', 'deny_pull_request' and 'allow_all'."
+variable "default_sub_conditions" {
+  description = "(Optional) Default subject condtions to apply, at least one of the following is madatory: 'allow_main', 'allow_environment', 'deny_pull_request' and 'allow_all'."
   type        = list(string)
   default     = ["allow_main", "deny_pull_request"]
   validation {
@@ -20,6 +20,12 @@ variable "default_conditions" {
     condition     = length(var.default_conditions) > 0
     error_message = "At least one of the following configuration needs to be set: 'allow_main', 'allow_environment', 'deny_pull_request' and 'allow_all'."
   }
+}
+
+variable "actor_ids" {
+  description = "(Optional) actor_ids whitelisted for this role."
+  type = list(string)
+  default = []
 }
 
 variable "github_environments" {
